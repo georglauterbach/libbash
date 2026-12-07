@@ -37,18 +37,17 @@ function libbash::__main__() {
 
   # if SCRIPT is already set, save it so we can restore it later
   [[ -v SCRIPT ]] && __LIBBASH_SCRIPT_TMP=${SCRIPT}
-  SCRIPT='libbash init'
+  SCRIPT='libbash'
   LOG_LEVEL=${LOG_LEVEL:-info}
 
   LIBBASH__DIRECTORY=$(realpath -eL "$(dirname "${BASH_SOURCE[0]}")")
   LIBBASH__EXIT_IN_INTERACTIVE_MODE=${LIBBASH__EXIT_IN_INTERACTIVE_MODE:-false}
   LIBBASH__LOADED_MODULES=()
-  LIBBASH__VERSION=12.1.1
+  LIBBASH__VERSION=12.1.2
   LIBBASH__LOG__DATE_FORMAT_SPECIFIER=%Y-%m-%dT%H:%M:%S%:z
 
-  # ! export all variables here first, even if not
-  # ! all modules are sourced to satisfy shellcheck
-  # ! in applications that use `libbash`
+  # ! export all variables here first, even if not all modules are
+  # ! sourced to satisfy shellcheck in applications that use `libbash`
   export LIBBASH__DIRECTORY
   export LIBBASH__EXIT_IN_INTERACTIVE_MODE
   export LIBBASH__LOADED_MODULES
@@ -91,8 +90,8 @@ function libbash::__main__() {
   export -f libbash::log::log
 
   LIBBASH__IS_LOADED=true
+  libbash::log::log 'trace' "initialized libbash ${LIBBASH__VERSION}"
   libbash::__finish_loading__ 0
-  libbash::log::log 'trace' "Finished initialization of libbash ${LIBBASH__VERSION}"
 }
 
 # ### Cleanup
