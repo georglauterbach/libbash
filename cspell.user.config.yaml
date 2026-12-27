@@ -1,2 +1,7 @@
 ---
-ignoreWords: []
+ignoreWords:
+  - dotenv
+  - jetmartin
+  - libbash
+  - redir
+  - tlsv
