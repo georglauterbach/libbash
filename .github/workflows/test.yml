@@ -5,13 +5,20 @@ run-name: Test
 on: # yamllint disable-line rule:truthy
   workflow_dispatch:
   push:
-    branches: ['**']
+    branches: [ main ]
     paths:
+      - .github/workflows/test.yml
+      - tests/**
+      - libbash
+  pull_request:
+    branches: [ '**' ]
+    paths:
+      - .github/workflows/test.yml
       - tests/**
       - libbash
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:

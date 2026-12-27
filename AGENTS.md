@@ -8,4 +8,8 @@
 |:-|:-|
 |`.github/`|GitHub-related content like CI/CD, issues, etc.|
 |`cspell.config.yaml`|Spell-check configuration|
+|`cspell.user.config.yaml`|Project-specific words for the spell check|
+|`Justfile`|Commands for development, e.g., `just test`|
+|`libbash`|The library itself|
 |`README.md`|Project description|
+|`tests/`|BATS tests and, as Git submodules, BATS itself|

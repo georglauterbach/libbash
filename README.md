@@ -26,7 +26,7 @@ SCRIPT='some script'
 
 ## Modules
 
-When you load `libbash`, you don't have to use all the code that `libbash` actually contains. `libbash` provides different modules. When you source the `load` script, you can provide the modules you would like to use as arguments.
+When you load `libbash`, you don't have to use all the code that `libbash` actually contains. `libbash` provides different modules. When you source `libbash`, you can provide the modules you would like to use as arguments.
 
 ### `errors`
 
@@ -34,7 +34,7 @@ This module provides functions to show and handle errors. Also sets `set -E -o p
 
 ### `log`
 
-This module provides the `log` function. `log` is invoked by first specifying a log level and then the message: `log 'info' 'Some info message'`. Log level can be one of
+This module provides the function `libbash::log::log`. It is invoked by first specifying a log level and then the message: `libbash::log::log 'info' 'Some info message'`. Log level can be one of
 
 1. `error`
 2. `warn`
@@ -42,14 +42,14 @@ This module provides the `log` function. `log` is invoked by first specifying a 
 4. `debug`
 5. `trace`
 
-You can supply more arguments to `log`, but the first argument must be the log level. This function is guaranteed to not fail, i.e. it always returns with exit code 0, even when an issue is detected.
+You can supply more arguments to `libbash::log::log`, but the first argument must be the log level. This function is guaranteed to not fail, i.e. it always returns with exit code 0, even when an issue is detected.
 
-The log level itself can be changed anytime by setting `LOG_LEVEL` to one of the levels described above. Naturally, messages below the log level are not shown. The default log level is `info`.
+The log level itself can be changed anytime by setting `LOG_LEVEL` to one of the levels described above, or to `off` to disable logging. Naturally, messages below the log level are not shown. The default log level is `info`.
 
 ### `utils`
 
-This module provides various miscellaneous functions, like `libbash::utils::escape` to libbash::utils::escape characters or `libbash::utils::exit_failure` to exit with an error. Take a look at the function `__libbash::__load_module__::utils` in [`libbash`](./libbash) to see all the functions in this module.
+This module provides various miscellaneous functions, like `libbash::utils::escape` to escape characters or `libbash::utils::exit_failure` to exit with an error. Take a look at the function `libbash::__load_module__::utils` in [`libbash`](./libbash) to see all the functions in this module.
 
 ## Environment Variables
 
-When `libbash` is loaded, it uses variables that start with `__LIBBASH` to manage internal state. These variables are marked with `readonly`, hence they are not modifiable. You are **not** supposed to use these variables! Due to the way Bash handles scoping, having these variables in the global scope is inevitable.
+When `libbash` is loaded, it uses variables that start with `LIBBASH__` to manage internal state. You are **not** supposed to modify these variables! The only exception is `LIBBASH__EXIT_IN_INTERACTIVE_MODE`, which you can set to `true` to make `libbash::utils::exit_checked` exit interactive shells too. Due to the way Bash handles scoping, having these variables in the global scope is inevitable.
