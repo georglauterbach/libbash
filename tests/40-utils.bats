@@ -39,63 +39,70 @@ function setup() { source libbash 'log' 'utils' ; }
   assert_failure
   assert_output --partial 'string to split is required'
 
-  local PREFIX="export LOG_LEVEL=error ; source libbash 'log' 'utils' ; libbash::utils::split_into_array FOO"
+  local prefix="export LOG_LEVEL=error ; source libbash 'log' 'utils' ; libbash::utils::split_into_array FOO"
   # shellcheck disable=SC2016
-  local SUFFIX='; echo "${FOO[*]}"'
+  local suffix='; echo "${FOO[*]}"'
 
-  run bash -c "${PREFIX} 'a:b:c:d' ${SUFFIX}"
+  run bash -c "${prefix} 'a:b:c:d' ${suffix}"
   assert_success
   assert_output 'a b c d'
 
-  run bash -c "${PREFIX} 'a:b:c:d' 'x' ${SUFFIX}"
+  run bash -c "${prefix} 'a:b:c:d' 'x' ${suffix}"
   assert_success
   assert_output 'a:b:c:d'
 
-  run bash -c "${PREFIX} 'a:b:c:d' 'a' ${SUFFIX}"
+  run bash -c "${prefix} 'a:b:c:d' 'a' ${suffix}"
   assert_success
   assert_output ':b:c:d'
 
-  run bash -c "${PREFIX} 'a:b:c:d' 'b' ${SUFFIX}"
+  run bash -c "${prefix} 'a:b:c:d' 'b' ${suffix}"
   assert_success
   assert_output 'a: :c:d'
 
-  run bash -c "${PREFIX} 'a:b:c:d' 'd' ${SUFFIX}"
+  run bash -c "${prefix} 'a:b:c:d' 'd' ${suffix}"
   assert_success
   assert_output 'a:b:c:'
 
-  run bash -c "${PREFIX} '/usr/local/bin' '\/' ${SUFFIX}"
+  run bash -c "${prefix} '/usr/local/bin' '\/' ${suffix}"
   assert_success
   assert_output 'usr local bin'
 
-  run bash -c "${PREFIX} 'a: b: c: d' ': ' ${SUFFIX}"
+  run bash -c "${prefix} 'a: b: c: d' ': ' ${suffix}"
   assert_success
   assert_output 'a b c d'
 
-  run bash -c "${PREFIX} ' :a :b :c :d' ' :' ${SUFFIX}"
+  run bash -c "${prefix} ' :a :b :c :d' ' :' ${suffix}"
   assert_success
   assert_output 'a b c d'
 
-  run bash -c "${PREFIX} ':a :b :c :d' ' :' ${SUFFIX}"
+  run bash -c "${prefix} ':a :b :c :d' ' :' ${suffix}"
   assert_success
   assert_output ':a b c d'
 
-  run bash -c "${PREFIX} '[a[b[c[d' '\[' ${SUFFIX}"
+  run bash -c "${prefix} '[a[b[c[d' '\[' ${suffix}"
   assert_success
   assert_output 'a b c d'
 
-  run bash -c "${PREFIX} 'a b c d' ' ' ${SUFFIX}"
+  run bash -c "${prefix} 'a b c d' ' ' ${suffix}"
   assert_success
   assert_output 'a b c d'
 
-  run bash -c "${PREFIX} 'a lol b lol c lol d' ' lol ' ${SUFFIX}"
+  run bash -c "${prefix} 'a lol b lol c lol d' ' lol ' ${suffix}"
   assert_success
   assert_output 'a b c d'
 
-  local DELIMITER
-  for DELIMITER in '.' '*' '|' '^' '$' '&' '[' ']'; do
-    run bash -c "${PREFIX} 'a${DELIMITER}b${DELIMITER}c' '${DELIMITER}' ${SUFFIX}"
+  local delimiter
+  for delimiter in '.' '*' '|' '^' '$' '&' '[' ']'; do
+    run bash -c "${prefix} 'a${delimiter}b${delimiter}c' '${delimiter}' ${suffix}"
     assert_success
     assert_output 'a b c'
+  done
+
+  local array
+  for array in delimiter string array_name; do
+    run bash -c "source libbash 'utils' ; libbash::utils::split_into_array ${array} 'a:b' ; echo \"\${${array}[*]}\""
+    assert_success
+    assert_output 'a b'
   done
 
   # shellcheck disable=SC1003
@@ -326,25 +333,25 @@ function setup() { source libbash 'log' 'utils' ; }
 }
 
 @test "'libbash::utils::exit_checked' works correctly" {
-  local CODE
-  for CODE in 0 1 9 10 42 255; do
-    run libbash::utils::exit_checked "${CODE}"
-    assert_equal "${status}" "${CODE}"
+  local code
+  for code in 0 1 9 10 42 255; do
+    run libbash::utils::exit_checked "${code}"
+    assert_equal "${status}" "${code}"
     refute_output
   done
 
-  for CODE in 256 1000 a -1 08; do
-    run libbash::utils::exit_checked "${CODE}"
+  for code in 256 1000 a -1 08; do
+    run libbash::utils::exit_checked "${code}"
     assert_failure 1
-    assert_output --partial "Supplied invalid exit code ('${CODE}')"
+    assert_output --partial "Supplied invalid exit code ('${code}')"
   done
 }
 
 @test "missing arguments are handled with 'set -u'" {
-  local FUNCTION_NAME
-  for FUNCTION_NAME in escape ask_question ask_yes_no_question is_in_path dir_is_empty \
+  local function_name
+  for function_name in escape ask_question ask_yes_no_question is_in_path dir_is_empty \
     dir_is_not_empty var_is_set_and_not_empty value_is_true web::curl web::wget web::download; do
-    run bash -c "set -u ; source libbash 'utils' ; libbash::utils::${FUNCTION_NAME} ; echo \"returned \${?}\""
+    run bash -c "set -u ; source libbash 'utils' ; libbash::utils::${function_name} ; echo \"returned \${?}\""
     assert_success
     assert_line 'returned 1'
   done
@@ -396,7 +403,7 @@ function setup() { source libbash 'log' 'utils' ; }
 }
 
 @test "'libbash::utils::ask_question' works correctly" {
-  TEST_STRING='no one knows'
+  local test_string='no one knows'
 
   run libbash::utils::ask_question
   assert_failure
@@ -406,20 +413,18 @@ function setup() { source libbash 'log' 'utils' ; }
   assert_failure
   assert_output --partial 'Variable to store result in required'
 
-  libbash::utils::ask_question 'Is P=NP' TEST_VARIABLE <<< "${TEST_STRING}"
-  [[ ${TEST_VARIABLE} == "${TEST_STRING}" ]]
+  libbash::utils::ask_question 'Is P=NP' test_variable <<< "${test_string}"
+  [[ ${test_variable} == "${test_string}" ]]
 
-  libbash::utils::ask_question 'Is P=NP' TEST_VARIABLE <<< ""
-  [[ -z ${TEST_VARIABLE} ]]
+  libbash::utils::ask_question 'Is P=NP' test_variable <<< ""
+  [[ -z ${test_variable} ]]
 
-  local QUESTION
-  libbash::utils::ask_question 'Is P=NP' QUESTION <<< "${TEST_STRING}"
-  assert_equal "${QUESTION}" "${TEST_STRING}"
+  local question
+  libbash::utils::ask_question 'Is P=NP' question <<< "${test_string}"
+  assert_equal "${question}" "${test_string}"
 }
 
 @test "'libbash::utils::ask_yes_no_question' works correctly" {
-  TEST_STRING='no one knows'
-
   run libbash::utils::ask_yes_no_question
   assert_failure
   assert_output --partial 'Question required'
@@ -484,126 +489,126 @@ function setup() { source libbash 'log' 'utils' ; }
 
 @test "dir is empty or not works correctly" {
   # shellcheck disable=SC2154 # set by BATS
-  local TEST_DIR="${BATS_TEST_TMPDIR}/test_dir"
+  local test_dir="${BATS_TEST_TMPDIR}/test_dir"
 
-  run libbash::utils::dir_is_not_empty "${TEST_DIR}"
+  run libbash::utils::dir_is_not_empty "${test_dir}"
   assert_failure
   assert_output --partial 'does not exist'
 
-  mkdir "${TEST_DIR}"
+  mkdir "${test_dir}"
 
-  run libbash::utils::dir_is_empty "${TEST_DIR}"
+  run libbash::utils::dir_is_empty "${test_dir}"
   assert_success
 
-  run libbash::utils::dir_is_not_empty "${TEST_DIR}"
+  run libbash::utils::dir_is_not_empty "${test_dir}"
   assert_failure
 
-  touch "${TEST_DIR}/test_file"
+  touch "${test_dir}/test_file"
 
-  run libbash::utils::dir_is_empty "${TEST_DIR}"
+  run libbash::utils::dir_is_empty "${test_dir}"
   assert_failure
 
-  run libbash::utils::dir_is_not_empty "${TEST_DIR}"
+  run libbash::utils::dir_is_not_empty "${test_dir}"
   assert_success
 
-  rm "${TEST_DIR}/test_file"
-  mkdir "${TEST_DIR}/test_dir_2"
+  rm "${test_dir}/test_file"
+  mkdir "${test_dir}/test_dir_2"
 
-  run libbash::utils::dir_is_empty "${TEST_DIR}"
+  run libbash::utils::dir_is_empty "${test_dir}"
   assert_failure
 
-  run libbash::utils::dir_is_not_empty "${TEST_DIR}"
+  run libbash::utils::dir_is_not_empty "${test_dir}"
   assert_success
 
-  rmdir "${TEST_DIR}/test_dir_2"
-  touch "${TEST_DIR}/.hidden_file"
+  rmdir "${test_dir}/test_dir_2"
+  touch "${test_dir}/.hidden_file"
 
-  run libbash::utils::dir_is_empty "${TEST_DIR}"
+  run libbash::utils::dir_is_empty "${test_dir}"
   assert_failure
 
-  run libbash::utils::dir_is_not_empty "${TEST_DIR}"
+  run libbash::utils::dir_is_not_empty "${test_dir}"
   assert_success
 }
 
 @test "libbash::utils::value_is_true should work" {
   # shellcheck disable=SC2034
   local                       \
-    SHOULD_BE_TRUE_1='TRUE'   \
-    SHOULD_BE_TRUE_2='true'   \
-    SHOULD_BE_TRUE_3='True'   \
-    SHOULD_BE_TRUE_4='TRue'   \
-    SHOULD_BE_TRUE_5='TRUe'   \
-    SHOULD_BE_TRUE_6='tRUE'   \
-    SHOULD_BE_TRUE_7='trUE'   \
-    SHOULD_BE_TRUE_8='truE'   \
-    SHOULD_BE_TRUE_9='trUE'   \
-    SHOULD_BE_TRUE_10='YES'   \
-    SHOULD_BE_TRUE_11='yes'   \
-    SHOULD_BE_TRUE_12='y'     \
-    SHOULD_BE_TRUE_13='YeS'   \
+    should_be_true_1='TRUE'   \
+    should_be_true_2='true'   \
+    should_be_true_3='True'   \
+    should_be_true_4='TRue'   \
+    should_be_true_5='TRUe'   \
+    should_be_true_6='tRUE'   \
+    should_be_true_7='trUE'   \
+    should_be_true_8='truE'   \
+    should_be_true_9='trUE'   \
+    should_be_true_10='YES'   \
+    should_be_true_11='yes'   \
+    should_be_true_12='y'     \
+    should_be_true_13='YeS'   \
                               \
-    SHOULD_BE_FALSE_1='False' \
-    SHOULD_BE_FALSE_2='false' \
-    SHOULD_BE_FALSE_3='FALSE' \
-    SHOULD_BE_FALSE_4='No'    \
-    SHOULD_BE_FALSE_5='no'    \
-    SHOULD_BE_FALSE_6='ye'
+    should_be_false_1='False' \
+    should_be_false_2='false' \
+    should_be_false_3='FALSE' \
+    should_be_false_4='No'    \
+    should_be_false_5='no'    \
+    should_be_false_6='ye'
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_1
+  run libbash::utils::value_is_true should_be_true_1
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_2
+  run libbash::utils::value_is_true should_be_true_2
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_3
+  run libbash::utils::value_is_true should_be_true_3
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_4
+  run libbash::utils::value_is_true should_be_true_4
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_5
+  run libbash::utils::value_is_true should_be_true_5
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_6
+  run libbash::utils::value_is_true should_be_true_6
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_7
+  run libbash::utils::value_is_true should_be_true_7
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_8
+  run libbash::utils::value_is_true should_be_true_8
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_9
+  run libbash::utils::value_is_true should_be_true_9
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_10
+  run libbash::utils::value_is_true should_be_true_10
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_11
+  run libbash::utils::value_is_true should_be_true_11
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_12
+  run libbash::utils::value_is_true should_be_true_12
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_TRUE_13
+  run libbash::utils::value_is_true should_be_true_13
   assert_success
 
-  run libbash::utils::value_is_true SHOULD_BE_FALSE_1
+  run libbash::utils::value_is_true should_be_false_1
   assert_failure
 
-  run libbash::utils::value_is_true SHOULD_BE_FALSE_2
+  run libbash::utils::value_is_true should_be_false_2
   assert_failure
 
-  run libbash::utils::value_is_true SHOULD_BE_FALSE_3
+  run libbash::utils::value_is_true should_be_false_3
   assert_failure
 
-  run libbash::utils::value_is_true SHOULD_BE_FALSE_4
+  run libbash::utils::value_is_true should_be_false_4
   assert_failure
 
-  run libbash::utils::value_is_true SHOULD_BE_FALSE_5
+  run libbash::utils::value_is_true should_be_false_5
   assert_failure
 
-  run libbash::utils::value_is_true SHOULD_BE_FALSE_6
+  run libbash::utils::value_is_true should_be_false_6
   assert_failure
 }
 

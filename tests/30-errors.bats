@@ -89,14 +89,20 @@ function setup_file() {
   # shellcheck disable=SC2016
   assert_output 'This is a message; $(eval date)'
 
-  # commands must not be executed again, parameters must not be expanded
-  local STRING
+  # shellcheck disable=SC2034
+  local delimiter='a' string='b' message='c'
   # shellcheck disable=SC2016
-  for STRING in '`echo x`' '\`echo x\`' '\$(echo x)' '${ echo x;}' '${|echo x;}' \
+  run libbash::errors::__apply_shell_expansion__ '${delimiter} ${string} ${message}'
+  assert_success
+  assert_output 'a b c'
+
+  # commands must not be executed again, parameters must not be expanded
+  # shellcheck disable=SC2016
+  for string in '`echo x`' '\`echo x\`' '\$(echo x)' '${ echo x;}' '${|echo x;}' \
     '"$1" "${1}" "${2:-}" "$@" "${*}" "$#" "$?" "${!1}"'; do
-    run libbash::errors::__apply_shell_expansion__ "${STRING}"
+    run libbash::errors::__apply_shell_expansion__ "${string}"
     assert_success
-    assert_output "${STRING}"
+    assert_output "${string}"
   done
 }
 
