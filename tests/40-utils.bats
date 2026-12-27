@@ -1,5 +1,7 @@
 # shellcheck disable=SC2030,SC2031
 
+# cSpell: ignore abcbca dadjn dnawdjka kdadjn kdawnj kdawnjd nawdjka nkdadjn noooooo somevalue
+
 bats_require_minimum_version '1.10.0'
 
 load 'bats_support/load'
@@ -88,6 +90,18 @@ function setup() { source libbash 'log' 'utils' ; }
   run bash -c "${PREFIX} 'a lol b lol c lol d' ' lol ' ${SUFFIX}"
   assert_success
   assert_output 'a b c d'
+
+  local DELIMITER
+  for DELIMITER in '.' '*' '|' '^' '$' '&' '[' ']'; do
+    run bash -c "${PREFIX} 'a${DELIMITER}b${DELIMITER}c' '${DELIMITER}' ${SUFFIX}"
+    assert_success
+    assert_output 'a b c'
+  done
+
+  # shellcheck disable=SC1003
+  run libbash::utils::split_into_array FOO 'a\b' '\'
+  assert_failure
+  assert_output --partial 'Delimiter must not consist of backslashes only'
 }
 
 @test "'libbash::utils::line_is_comment_or_blank' works correctly" {
@@ -145,6 +159,12 @@ function setup() { source libbash 'log' 'utils' ; }
 
   run libbash::utils::line_is_comment_or_blank 'd#nawdjka'
   assert_failure
+
+  run libbash::utils::line_is_comment_or_blank 'abc' '.'
+  assert_failure
+
+  run libbash::utils::line_is_comment_or_blank ' . abc' '.'
+  assert_success
 }
 
 @test "'libbash::utils::escape' works correctly" {
@@ -164,6 +184,15 @@ function setup() { source libbash 'log' 'utils' ; }
   assert_success
   assert_output 'u\f\f'
 
+  run libbash::utils::escape 'a*b*' '*'
+  assert_output 'a\*b\*'
+
+  run libbash::utils::escape 'a?b' '?'
+  assert_output 'a\?b'
+
+  run libbash::utils::escape 'a&b' '&'
+  assert_output 'a\&b'
+
   # shellcheck disable=SC1003
   run libbash::utils::escape 'dka' '\\'
   assert_failure
@@ -172,11 +201,11 @@ function setup() { source libbash 'log' 'utils' ; }
 
   run libbash::utils::escape
   assert_failure
-  assert_output --partial 'No string to be libbash::utils::escaped provided'
+  assert_output --partial 'A string to escape is required'
 
   run libbash::utils::escape 'dka'
   assert_failure
-  assert_output --partial 'No libbash::utils::escape character(s) provided'
+  assert_output --partial 'Escape character(s) required'
 }
 
 @test "'libbash::utils::escape_backslash' works correctly" {
@@ -242,18 +271,17 @@ function setup() { source libbash 'log' 'utils' ; }
 
   run libbash::utils::exit_failure 0
   assert_failure 1
-  assert_output --partial "'libbash::utils::exit_failure' was called with exit code 0 or >127"
+  assert_output --partial "Called 'libbash::utils::exit_failure' with exit code 0 or >127"
 
   run libbash::utils::exit_failure a
   assert_failure 1
-  assert_output --partial "'libbash::utils::exit_failure' was called with non-number exit code"
+  assert_output --partial "Called 'libbash::utils::exit_failure' with non-number exit code"
 
   run libbash::utils::exit_failure 2 'oh my god!'
   assert_failure 2
   assert_output --partial 'oh my god!'
 
-  function test_libbash::utils::exit_failure_show_callstack
-  {
+  function test_libbash::utils::exit_failure_show_callstack() {
     libbash::utils::exit_failure_show_callstack 4 'noooooo'
   }
 
@@ -262,6 +290,7 @@ function setup() { source libbash 'log' 'utils' ; }
   assert_output --partial 'call stack (most recent call first):'
   assert_output --partial 'libbash::utils::exit_failure_show_callstack'
   assert_output --partial 'noooooo'
+  assert_equal "$(grep -c 'call stack' <<< "${output}")" 1
 }
 
 @test "return wrappers work correctly" {
@@ -276,15 +305,49 @@ function setup() { source libbash 'log' 'utils' ; }
 
   run libbash::utils::return_failure 0
   assert_failure 1
-  assert_output --partial "'libbash::utils::return_failure' was called with exit code 0 or >127"
+  assert_output --partial "Called 'libbash::utils::return_failure' with exit code 0 or >127"
 
   run libbash::utils::return_failure a
   assert_failure 1
-  assert_output --partial "'libbash::utils::return_failure' was called with non-number exit code"
+  assert_output --partial "Called 'libbash::utils::return_failure' with non-number exit code"
 
   run libbash::utils::return_failure 2 'Hey :D'
   assert_failure
-  assert_output --partial 'Hey :D'
+  assert_output --partial ': Hey :D'
+
+  run libbash::utils::return_failure 2
+  assert_failure 2
+  refute_output
+
+  # an invalid code must not exit the caller
+  run bash -c "source libbash 'utils' ; libbash::utils::return_failure 'message' ; echo \"returned \${?}\""
+  assert_success
+  assert_line 'returned 1'
+}
+
+@test "'libbash::utils::exit_checked' works correctly" {
+  local CODE
+  for CODE in 0 1 9 10 42 255; do
+    run libbash::utils::exit_checked "${CODE}"
+    assert_equal "${status}" "${CODE}"
+    refute_output
+  done
+
+  for CODE in 256 1000 a -1 08; do
+    run libbash::utils::exit_checked "${CODE}"
+    assert_failure 1
+    assert_output --partial "Supplied invalid exit code ('${CODE}')"
+  done
+}
+
+@test "missing arguments are handled with 'set -u'" {
+  local FUNCTION_NAME
+  for FUNCTION_NAME in escape ask_question ask_yes_no_question is_in_path dir_is_empty \
+    dir_is_not_empty var_is_set_and_not_empty value_is_true web::curl web::wget web::download; do
+    run bash -c "set -u ; source libbash 'utils' ; libbash::utils::${FUNCTION_NAME} ; echo \"returned \${?}\""
+    assert_success
+    assert_line 'returned 1'
+  done
 }
 
 @test "'libbash::utils::var_is_set' works correctly" {
@@ -317,7 +380,7 @@ function setup() { source libbash 'log' 'utils' ; }
   assert_failure
 
   export __DEFINITELY_SET__='somevalue'
-  run libbash::utils::var_is_set __DEFINITELY_SET__
+  run libbash::utils::var_is_set_and_not_empty __DEFINITELY_SET__
   assert_success
 }
 
@@ -337,17 +400,21 @@ function setup() { source libbash 'log' 'utils' ; }
 
   run libbash::utils::ask_question
   assert_failure
-  assert_output --partial 'No question provided'
+  assert_output --partial 'Question required'
 
   run libbash::utils::ask_question 'Is P=NP?'
   assert_failure
-  assert_output --partial 'No variable to store result in provided'
+  assert_output --partial 'Variable to store result in required'
 
   libbash::utils::ask_question 'Is P=NP' TEST_VARIABLE <<< "${TEST_STRING}"
   [[ ${TEST_VARIABLE} == "${TEST_STRING}" ]]
 
   libbash::utils::ask_question 'Is P=NP' TEST_VARIABLE <<< ""
   [[ -z ${TEST_VARIABLE} ]]
+
+  local QUESTION
+  libbash::utils::ask_question 'Is P=NP' QUESTION <<< "${TEST_STRING}"
+  assert_equal "${QUESTION}" "${TEST_STRING}"
 }
 
 @test "'libbash::utils::ask_yes_no_question' works correctly" {
@@ -355,7 +422,7 @@ function setup() { source libbash 'log' 'utils' ; }
 
   run libbash::utils::ask_yes_no_question
   assert_failure
-  assert_output --partial 'No question provided'
+  assert_output --partial 'Question required'
 
   # default = no
   run bash -c "source libbash 'log' 'utils' ; libbash::utils::ask_yes_no_question 'Is P=NP' <<< ''"
@@ -394,21 +461,21 @@ function setup() { source libbash 'log' 'utils' ; }
   run bash -c "source libbash 'log' 'utils' ; libbash::utils::ask_yes_no_question 'Is P=NP' y <<< 'No'"
   assert_failure
 
-  run bash -c "source libbash 'log' 'utils' ; libbash::utils::ask_yes_no_question 'Is P=NP' jibberish <<< 'y'"
+  run bash -c "source libbash 'log' 'utils' ; libbash::utils::ask_yes_no_question 'Is P=NP' gibberish <<< 'y'"
   assert_success
 
-  run bash -c "source libbash 'log' 'utils' ; libbash::utils::ask_yes_no_question 'Is P=NP' jibberish <<< 'n'"
+  run bash -c "source libbash 'log' 'utils' ; libbash::utils::ask_yes_no_question 'Is P=NP' gibberish <<< 'n'"
   assert_failure
 }
 
-@test "executble in PATH checks work correctly" {
-  run libbash::utils::is_in_path nadwadkwdnakdnwndakwdnakdnwdnakwdnakjwdnakwjda
+@test "executable in PATH checks work correctly" {
+  run libbash::utils::is_in_path this-command-does-not-exist
   assert_failure
 
   run libbash::utils::is_in_path ls
   assert_success
 
-  run libbash::utils::is_not_in_path nadwadkwdnakdnwndakwdnakdnwdnakwdnakjwdnakwjda
+  run libbash::utils::is_not_in_path this-command-does-not-exist
   assert_success
 
   run libbash::utils::is_not_in_path ls
@@ -416,9 +483,14 @@ function setup() { source libbash 'log' 'utils' ; }
 }
 
 @test "dir is empty or not works correctly" {
-  local TEST_DIR='/tmp/.libbash_tests/test_dir'
-  rm -rf "${TEST_DIR}"
-  mkdir -p "${TEST_DIR}"
+  # shellcheck disable=SC2154 # set by BATS
+  local TEST_DIR="${BATS_TEST_TMPDIR}/test_dir"
+
+  run libbash::utils::dir_is_not_empty "${TEST_DIR}"
+  assert_failure
+  assert_output --partial 'does not exist'
+
+  mkdir "${TEST_DIR}"
 
   run libbash::utils::dir_is_empty "${TEST_DIR}"
   assert_success
@@ -533,4 +605,33 @@ function setup() { source libbash 'log' 'utils' ; }
 
   run libbash::utils::value_is_true SHOULD_BE_FALSE_6
   assert_failure
+}
+
+@test "'libbash::utils::web' functions work correctly" {
+  # replace 'curl' and 'wget' to not require network access
+  mkdir "${BATS_TEST_TMPDIR}/wget" "${BATS_TEST_TMPDIR}/curl"
+  # shellcheck disable=SC2016
+  printf '#! /bin/bash\necho "${0##*/} ${*}"\n' \
+    | tee "${BATS_TEST_TMPDIR}/wget/wget" >"${BATS_TEST_TMPDIR}/curl/curl"
+  chmod +x "${BATS_TEST_TMPDIR}/wget/wget" "${BATS_TEST_TMPDIR}/curl/curl"
+
+  PATH="${BATS_TEST_TMPDIR}/wget:${PATH}" run libbash::utils::web::download out https://example.com --flag
+  assert_success
+  assert_output --regexp '^wget .*--flag --output-document=out https://example.com$'
+
+  PATH="${BATS_TEST_TMPDIR}/wget:${PATH}" run libbash::utils::web::download out http://example.com
+  assert_failure
+  assert_output --partial "URI must start with 'https://'"
+
+  PATH="${BATS_TEST_TMPDIR}/curl:${PATH}" run libbash::utils::web::curl https://example.com --flag
+  assert_success
+  assert_output --regexp "^curl --proto =https .*--flag https://example.com$"
+
+  run libbash::utils::web::download out
+  assert_failure
+  assert_output --partial 'URI required'
+
+  run bash -c 'libbash::utils::web::download'
+  assert_failure
+  assert_output --partial 'Download output required'
 }

@@ -88,6 +88,16 @@ function setup_file() {
   assert_success
   # shellcheck disable=SC2016
   assert_output 'This is a message; $(eval date)'
+
+  # commands must not be executed again, parameters must not be expanded
+  local STRING
+  # shellcheck disable=SC2016
+  for STRING in '`echo x`' '\`echo x\`' '\$(echo x)' '${ echo x;}' '${|echo x;}' \
+    '"$1" "${1}" "${2:-}" "$@" "${*}" "$#" "$?" "${!1}"'; do
+    run libbash::errors::__apply_shell_expansion__ "${STRING}"
+    assert_success
+    assert_output "${STRING}"
+  done
 }
 
 @test "provoking a fault triggers an error" {
@@ -120,4 +130,8 @@ function setup_file() {
   assert_line '      expanded: __noTAcommand'
   assert_line '    line:       1'
   assert_line '    exit code:  127'
+
+  run bash -c 'source libbash "errors" ; function __x() { false ; return 0 ; } ; __x'
+  assert_success
+  assert_equal "$(grep -c 'call stack' <<< "${output}")" 1
 }

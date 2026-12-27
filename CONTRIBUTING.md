@@ -39,11 +39,7 @@ present style.
 
 GitHub actions are in-place to test your code upon opening a pull request and
 pushing to an upstream branch of a corresponding pull request. The Bash unit
-tests are executed, and your code is linted against various linters:
-
-1. An EditorConfig linter to check compliance with `.editorconfig`
-2. A Markdown linter
-3. A YAML linter
-
-The sets of rules are found in `.github/linters/`. CI must pass before a PR
-is merged into another branch.
+tests are executed (`.github/workflows/test.yml`), and your code is linted and
+spell-checked (`.github/workflows/lint.yml`). ShellCheck is configured in
+`.editorconfig`, the spell check in `cspell.config.yaml` and
+`cspell.user.config.yaml`. CI must pass before a PR is merged.
