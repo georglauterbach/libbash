@@ -42,8 +42,7 @@ function setup_file() {
   assert_success
   run bash -c '[[ ${LIBBASH__EXIT_IN_INTERACTIVE_MODE} == "false" ]]'
   assert_success
-  run bash -c '[[ ${#LIBBASH__LOADED_MODULES[@]} -eq 0 ]]'
-  assert_success
+  assert_equal "${#LIBBASH__LOADED_MODULES[@]}" 0
 }
 
 @test "sourcing a module more than once results in an error" {
@@ -59,6 +58,12 @@ function setup_file() {
 @test "sourcing a module twice results in an error" {
   run source libbash 'log' 'log'
   assert_failure
+}
+
+@test "a failed load does not leave the 'ERR' trap behind" {
+  run bash -c "source libbash 'errors' 'somethingOdd' ; trap -p ERR"
+  assert_success
+  refute_output --partial 'trap --'
 }
 
 @test "internal helper functions work correctly" {
@@ -81,26 +86,18 @@ function setup_file() {
   assert_output --partial 'call stack (most recent call first):'
   assert_output --partial 'test_show_call_stack'
 
+  FUNCTION='untouched'
+  libbash::debug::show_call_stack 2>/dev/null
+  assert_equal "${FUNCTION}" 'untouched'
+
   run libbash::debug::show_error 'message'
   assert_success
   assert_line --regexp 'ERROR.*message'
 
-  run -127 __libbash::__main__
+  run -127 libbash::__main__
   assert_failure
 
-  run -127 __libbash__run_preflight_checks
-  assert_failure
-
-  run -127 __libbash__parse_arguments
-  assert_failure
-
-  run -127 __libbash__source_files
-  assert_failure
-
-  run -127 __libbash__setup_default_notify_error
-  assert_failure
-
-  run -127 __libbash__post_init
+  run -127 libbash::__finish_loading__
   assert_failure
 
   # shellcheck source=../libbash

@@ -3,9 +3,7 @@ name: Bug report
 description: File a bug report
 title: '[BUG] '
 labels:
-  - kind/bug
-  - meta/needs triage
-  - priority/medium
+  - meta::needs triage
 
 body:
   - type: markdown
@@ -19,9 +17,9 @@ body:
         Please **fill out all the fields and checkboxes of this form** to make it
         easier for maintainers to understand the problem and to solve it. The
         maintainers and moderators are volunteers that need you to fill this template
-        with accurate informations in order to help you in the best and quickest way.
-        We will have to label your request with `meta/no template - no support` if
-        your request is sloppy and provides no way to help you correctly.
+        with accurate information in order to help you in the best and quickest way.
+        We will have to close your request if it is sloppy and provides no way to
+        help you correctly.
 
         **Make sure** you read through the whole
         [README](https://github.com/georglauterbach/libbash/blob/main/README.md) and
@@ -53,7 +51,7 @@ body:
     attributes:
       label: What are your trying to do?
       description: Tell us what you're trying to achieve.
-      placeholder: I was sourcing `init.sh`` with the logs module
+      placeholder: I was sourcing `libbash` with the `log` module
       render: Markdown
     validations:
       required: true
@@ -63,7 +61,7 @@ body:
     attributes:
       label: What happens and when does it happen?
       description: Tell us what is happening and when.
-      placeholder: I'm notified that I called `log` without importing the `logs` module.
+      placeholder: I'm notified that I called `libbash::log::log` without loading the `log` module.
       render: Markdown
     validations:
       required: true
@@ -73,7 +71,7 @@ body:
     attributes:
       label: What did you expect to happen?
       description: Tell us what you expected.
-      placeholder: I expected to be able to use `log`
+      placeholder: I expected to be able to use `libbash::log::log`
       render: Markdown
     validations:
       required: true
@@ -98,7 +96,7 @@ body:
       label: Relevant log output
       description: >
         Show us relevant log output here. You can enable debug output
-        by setting the environment variable `DMS_DEBUG` to `1`.
+        by setting the environment variable `LOG_LEVEL` to `debug`.
       render: Shell
 
   - type: textarea

@@ -52,6 +52,7 @@ function libbash::__main__() {
   export LIBBASH__EXIT_IN_INTERACTIVE_MODE
   export LIBBASH__LOADED_MODULES
   export LIBBASH__VERSION
+  export LIBBASH__LOG__DATE_FORMAT_SPECIFIER
   export LIBBASH__IS_LOADED=false
 
   if [[ ${1:-} =~ ^(--)?version$ ]]; then
@@ -114,9 +115,14 @@ function libbash::__finish_loading__() {
   if [[ ${1:-} == '--clean' ]]; then
     shift 1
 
+    # The 'errors' module may already be loaded, but its functions
+    # do not work without the functions that are unset below.
+    [[ $(trap -p ERR) != *libbash::errors::* ]] || trap - ERR
+
     unset LIBBASH__DIRECTORY
     unset LIBBASH__EXIT_IN_INTERACTIVE_MODE
     unset LIBBASH__LOADED_MODULES
+    unset LIBBASH__LOG__DATE_FORMAT_SPECIFIER
     unset LIBBASH__LOG__IS_LOADED
     unset LIBBASH__VERSION
 
@@ -164,7 +170,7 @@ export -f libbash::debug::print_libbash_debug_information
 # deeper than 2, because otherwise the error did not originate
 # in a function but at global scope.
 function libbash::debug::show_call_stack() {
-  local STACK_DEPTH CUTOFF=${1:-1}
+  local FUNCTION STACK_DEPTH CUTOFF=${1:-1}
   [[ ${#FUNCNAME[@]} -gt ${CUTOFF} ]] || return 0
 
   STACK_DEPTH=$(( ${#FUNCNAME[@]} - CUTOFF ))
@@ -333,8 +339,13 @@ function libbash::__load_module__::errors() {
   # have been eliminated that could lead to arbitrary code execution
   # with the `eval` at the end.
   #
-  # Of special importance is the replacement '//\$\(/\\$\(', which
-  # replaces all '$(' with '\$('.
+  # Of special importance is the call to `sed`, which escapes
+  #
+  #   - backslashes, so that they cannot neutralize the escaping below
+  #   - command substitutions ('$(', '`', '${ ' and '${|'), so that
+  #     commands are not executed again
+  #   - positional and special parameters ('$1', '${@}', ...), because
+  #     they would expand to the parameters of this function
   #
   # #### References
   #
@@ -344,7 +355,11 @@ function libbash::__load_module__::errors() {
     local DELIMITER="__libbash::errors::__apply_shell_expansion___delimiter__"
     local STRING_TO_ESCAPE=${1:-unknown}
     STRING_TO_ESCAPE=$(libbash::errors::__remove_newlines__ "${STRING_TO_ESCAPE}")
-    STRING_TO_ESCAPE=${STRING_TO_ESCAPE//\$\(/\\$\(}
+    # shellcheck disable=SC2016
+    STRING_TO_ESCAPE=$(sed -E \
+      -e 's/\\/\\\\/g'       \
+      -e 's/`/\\`/g'         \
+      -e 's/\$(\(|[0-9@*#?]|\{!?[[:space:]|0-9@*#?])/\\&/g' <<< "${STRING_TO_ESCAPE}")
 
     eval "cat <<${DELIMITER}"$'\n'"${STRING_TO_ESCAPE}"$'\n'"${DELIMITER}"
   }
@@ -394,7 +409,6 @@ function libbash::__load_module__::errors() {
     exit code:  ${4:-unknown}"
 
     libbash::debug::show_error "${MESSAGE}"
-    libbash::debug::show_call_stack 2
     return 0
   }
   export -f libbash::errors::__log_unexpected_error__
@@ -402,8 +416,6 @@ function libbash::__load_module__::errors() {
 
 # Load the 'utils' module
 function libbash::__load_module__::utils() {
-  # cSpell: ignore mawk
-
   # ### Exit With Conditions
   #
   # This function will call `exit` when not running interactively
@@ -421,10 +433,10 @@ function libbash::__load_module__::utils() {
       METHOD='exit'
     fi
 
-    if [[ ${CODE} =~ ^[0-9]$ ]]; then
+    if [[ ${CODE} =~ ^(0|[1-9][0-9]{0,2})$ ]] && [[ ${CODE} -le 255 ]]; then
       "${METHOD}" "${CODE}"
     else
-      libbash::debug::show_error "Supplied non-number code ('${CODE}') to libbash::utils::exit_checked"
+      libbash::debug::show_error "Supplied invalid exit code ('${CODE}') to libbash::utils::exit_checked"
       "${METHOD}" 1
     fi
   }
@@ -432,13 +444,8 @@ function libbash::__load_module__::utils() {
 
   # ### Split a String with a Delimiter Into an Array
   #
-  # Splitting a string into an array can be done in various ways.
-  # The approach taken below is based on [1] but avoids 'awk'
-  # because 'awk' is assumed to be 'gawk'. Sometimes, 'awk' is
-  # something else ('mawk'), though, and this is not immediately
-  # apparent and hence, error-prone.
-  #
-  # [1]: StackOverflow, https://stackoverflow.com/a/45201229
+  # The delimiter is taken literally, i.e., it is not a pattern. One
+  # leading and one trailing delimiter are ignored.
   #
   # #### Arguments
   #
@@ -448,19 +455,29 @@ function libbash::__load_module__::utils() {
   #
   # #### Attention
   #
-  # Backslash (`\`) does not work as a delimiter because the escaping logic
-  # is simple and just removes backslashes.
+  # Backslashes (`\`) are removed from the delimiter. Hence, a delimiter
+  # must not consist of backslashes only.
   function libbash::utils::split_into_array() {
     local ARRAY_NAME=${1:?array name is required}
     local STRING_TO_SPLIT=${2:?string to split is required}
     local DELIMITER=${3:-':'}
     local UNESCAPED_DELIMITER=${DELIMITER//\\/}
 
+    if [[ -z ${UNESCAPED_DELIMITER} ]]; then
+      libbash::debug::show_error 'Delimiter must not consist of backslashes only'
+      return 1
+    fi
+
     STRING_TO_SPLIT=${STRING_TO_SPLIT#"${UNESCAPED_DELIMITER}"} # remove prefix
     STRING_TO_SPLIT=${STRING_TO_SPLIT%"${UNESCAPED_DELIMITER}"} # remove suffix
 
-    readarray -t -d '' "${ARRAY_NAME}" \
-      < <(printf '%s' "${STRING_TO_SPLIT}" | sed "s|${DELIMITER}|\x0|g")
+    readarray -t -d '' "${ARRAY_NAME}" < <(
+      while [[ ${STRING_TO_SPLIT} == *"${UNESCAPED_DELIMITER}"* ]]; do
+        printf '%s\0' "${STRING_TO_SPLIT%%"${UNESCAPED_DELIMITER}"*}"
+        STRING_TO_SPLIT=${STRING_TO_SPLIT#*"${UNESCAPED_DELIMITER}"}
+      done
+      printf '%s' "${STRING_TO_SPLIT}"
+    )
   }
   export -f libbash::utils::split_into_array
 
@@ -472,11 +489,10 @@ function libbash::__load_module__::utils() {
   # #### Arguments
   #
   # $1 :: line to be checked
-  # $2 :: comment symbol (optional, default=#)
+  # $2 :: comment symbol, taken literally (optional, default=#)
   function libbash::utils::line_is_comment_or_blank() {
-    local COMMENT_SYMBOL
-    COMMENT_SYMBOL=${2:-#}
-    grep -qE "^\s*$|^\s*${COMMENT_SYMBOL}" <<< "${1:-}"
+    local COMMENT_SYMBOL=${2:-#}
+    [[ ${1:-} =~ ^[[:space:]]*($|"${COMMENT_SYMBOL}") ]]
   }
   export -f libbash::utils::line_is_comment_or_blank
 
@@ -492,19 +508,19 @@ function libbash::__load_module__::utils() {
   # $1 :: string to be libbash::utils::escaped
   # $2 :: character that must be libbash::utils::escaped
   function libbash::utils::escape() {
-    [[ ${2} =~ .*\\.* ]] && {
+    [[ ${2:-} =~ .*\\.* ]] && {
       libbash::debug::show_error \
         "Escape character is not allowed to be or contain a backslash" \
         "(use 'libbash::utils::escape_backslash')"
       return 1
     }
 
-    libbash::utils::parameter_is_not_empty "${1}" || {
+    libbash::utils::parameter_is_not_empty "${1:-}" || {
       libbash::debug::show_error 'A string to escape is required'
       return 1
     }
 
-    libbash::utils::parameter_is_not_empty "${2}" || {
+    libbash::utils::parameter_is_not_empty "${2:-}" || {
       libbash::debug::show_error 'Escape character(s) required'
       return 1
     }
@@ -514,7 +530,7 @@ function libbash::__load_module__::utils() {
       return 1
     }
 
-    printf '%s' "${1//${2}/\\${2}}"
+    printf '%s' "${1//"${2}"/\\"${2}"}"
   }
   export -f libbash::utils::escape
 
@@ -553,13 +569,11 @@ function libbash::__load_module__::utils() {
 
     if [[ ! ${CODE} =~ ^[0-9]+$ ]]; then
       libbash::debug::show_error "Called 'libbash::utils::exit_failure' with non-number exit code"
-      libbash::debug::show_call_stack
       exit 1
     fi
 
     if [[ ${CODE} -eq 0 ]] || [[ ${CODE} -gt 127 ]]; then
       libbash::debug::show_error "Called 'libbash::utils::exit_failure' with exit code 0 or >127"
-      libbash::debug::show_call_stack
       exit 1
     fi
 
@@ -579,28 +593,28 @@ function libbash::__load_module__::utils() {
 
   # ### Exit With Error
   #
-  # Just a wrapper around `return 1`. This should only be
+  # Just a wrapper around `return 1`. Another return code
+  # can be supplied as well. This should only be
   # used at the very end of a function is it relies on Bash
   # setting the return code of the last command as the exit
   # code of the function.
   #
   # #### Arguments
   #
-  # $1 :: message (optional, default='')
+  # $1 :: return code (optional, default=1)
+  # $2 :: message (optional, default='' (no output is printed))
   function libbash::utils::return_failure() {
     if [[ ! ${1:-1} =~ ^[0-9]+$ ]]; then
       libbash::debug::show_error "Called 'libbash::utils::return_failure' with non-number exit code"
-      libbash::debug::show_call_stack
-      exit 1
+      return 1
     fi
 
     if [[ ${1:-1} -eq 0 ]] || [[ ${1:-1} -gt 127 ]]; then
       libbash::debug::show_error "Called 'libbash::utils::return_failure' with exit code 0 or >127"
-      libbash::debug::show_call_stack
-      exit 1
+      return 1
     fi
 
-    libbash::utils::parameter_is_not_empty "${*}" && libbash::debug::show_error "${*}"
+    libbash::utils::parameter_is_not_empty "${*:2}" && libbash::debug::show_error "${*:2}"
     return "${1:-1}"
   }
   export -f  libbash::utils::return_failure
@@ -615,8 +629,11 @@ function libbash::__load_module__::utils() {
   #
   # Same as `libbash::utils::exit_failure`.
   function libbash::utils::exit_failure_show_callstack() {
-    libbash::utils::parameter_is_not_empty "${2:-}" && libbash::debug::show_error "${2}"
-    libbash::debug::show_call_stack
+    if libbash::utils::parameter_is_not_empty "${2:-}"; then
+      libbash::debug::show_error "${2}" # also shows the call stack
+    else
+      libbash::debug::show_call_stack
+    fi
     libbash::utils::exit_failure "${1:-}"
   }
   export -f libbash::utils::exit_failure_show_callstack
@@ -642,7 +659,7 @@ function libbash::__load_module__::utils() {
   #
   # $1 :: the variable's name
   function libbash::utils::var_is_set_and_not_empty() {
-    libbash::utils::var_is_set "${1}" && [[ -n ${!1:-} ]]
+    libbash::utils::var_is_set "${1:-}" && [[ -n ${!1:-} ]]
   }
   export -f libbash::utils::var_is_set_and_not_empty
 
@@ -678,21 +695,19 @@ function libbash::__load_module__::utils() {
   # $1 :: question
   # $2 :: variable name to store the result in
   function libbash::utils::ask_question() {
-    libbash::utils::parameter_is_not_empty "${1}" || {
+    libbash::utils::parameter_is_not_empty "${1:-}" || {
       libbash::debug::show_error 'Question required'
       return 1
     }
 
-    libbash::utils::parameter_is_not_empty "${2}" || {
+    libbash::utils::parameter_is_not_empty "${2:-}" || {
       libbash::debug::show_error 'Variable to store result in required'
       return 1
     }
 
-    local QUESTION=${1}
-    local -n VARIABLE_TO_STORE_ANSWER_IN=${2}
-
-    # shellcheck disable=SC2034
-    read -r -p "${QUESTION} " VARIABLE_TO_STORE_ANSWER_IN
+    # Do not use local variables here: they would shadow
+    # a variable with the same name in the caller.
+    read -r -p "${1} " "${2}"
   }
   export -f libbash::utils::ask_question
 
@@ -708,7 +723,7 @@ function libbash::__load_module__::utils() {
   # $1 :: question
   # $2 :: default (optional, default=no)
   function libbash::utils::ask_yes_no_question() {
-    libbash::utils::parameter_is_not_empty "${1}" || {
+    libbash::utils::parameter_is_not_empty "${1:-}" || {
       libbash::debug::show_error 'Question required'
       return 1
     }
@@ -745,7 +760,7 @@ function libbash::__load_module__::utils() {
   #
   # $1 :: executable to check
   function libbash::utils::is_in_path() {
-    libbash::utils::parameter_is_not_empty "${1}" || {
+    libbash::utils::parameter_is_not_empty "${1:-}" || {
       libbash::debug::show_error 'Executable name required'
       return 1
     }
@@ -764,7 +779,7 @@ function libbash::__load_module__::utils() {
   #
   # $1 :: executable to check
   function libbash::utils::is_not_in_path() {
-    ! libbash::utils::is_in_path "${1}"
+    ! libbash::utils::is_in_path "${1:-}"
   }
   export -f libbash::utils::is_not_in_path
 
@@ -778,7 +793,7 @@ function libbash::__load_module__::utils() {
   #
   # $1 :: directory to check
   function libbash::utils::dir_is_empty() {
-    libbash::utils::parameter_is_not_empty "${1}" || {
+    libbash::utils::parameter_is_not_empty "${1:-}" || {
       libbash::debug::show_error 'Directory name required'
       return 1
     }
@@ -791,12 +806,18 @@ function libbash::__load_module__::utils() {
   #
   # This function checks whether a directory
   # contains files or other directories, and
-  # returns true if so.
+  # returns true if so. It returns false if the
+  # directory does not exist.
   #
   # #### Arguments
   #
   # $1 :: directory to check
   function libbash::utils::dir_is_not_empty() {
+    [[ -d ${1:-} ]] || {
+      libbash::debug::show_error "Directory '${1:-}' does not exist"
+      return 1
+    }
+
     ! libbash::utils::dir_is_empty "${1}"
   }
   export -f libbash::utils::dir_is_not_empty
@@ -811,8 +832,13 @@ function libbash::__load_module__::utils() {
   #
   # $1 :: name of environment variable to check
   function libbash::utils::value_is_true() {
-    declare -n __VAR=${1}
-    [[ ${__VAR,,} =~ ^(true|y(es)?)$ ]]
+    libbash::utils::parameter_is_not_empty "${1:-}" || {
+      libbash::debug::show_error 'Variable name required'
+      return 1
+    }
+
+    local VALUE=${!1:-}
+    [[ ${VALUE,,} =~ ^(true|y(es)?)$ ]]
   }
   export -f libbash::utils::value_is_true
 
@@ -827,7 +853,7 @@ function libbash::__load_module__::utils() {
   # $1     :: URI
   # ${@:1} :: more flags for 'curl' (optional)
   function libbash::utils::web::curl() {
-    libbash::utils::parameter_is_not_empty "${1}" || {
+    libbash::utils::parameter_is_not_empty "${1:-}" || {
       libbash::debug::show_error 'URI required'
       return 1
     }
@@ -851,6 +877,7 @@ function libbash::__load_module__::utils() {
       --fail \
       "${@}" "${uri}"
   }
+  export -f libbash::utils::web::curl
 
   # ### Use 'wget' But With Best-Practice Flags
   #
@@ -860,10 +887,10 @@ function libbash::__load_module__::utils() {
   #
   # #### Arguments
   #
-  # $1     :: URI
+  # $1     :: URI (must start with 'https://')
   # ${@:1} :: more flags for 'wget' (optional)
   function libbash::utils::web::wget() {
-    libbash::utils::parameter_is_not_empty "${1}" || {
+    libbash::utils::parameter_is_not_empty "${1:-}" || {
       libbash::debug::show_error 'URI required'
       return 1
     }
@@ -871,18 +898,28 @@ function libbash::__load_module__::utils() {
     local uri=${1}
     shift 1
 
+    if [[ ${uri} != https://* ]]; then
+      libbash::debug::show_error "URI must start with 'https://'"
+      return 1
+    fi
+
     if ! libbash::utils::is_in_path wget; then
       libbash::debug::show_error "'wget' not available"
       return 1
     fi
 
+    # '--https-only' only affects recursive downloads. An unreachable
+    # proxy for HTTP prevents redirects from HTTPS to HTTP.
     wget \
       --https-only \
+      --execute use_proxy=on \
+      --execute http_proxy=http://127.0.0.1:1 \
       --secure-protocol=TLSv1_3 \
       --no-cookies \
       --quiet \
       "${@}" "${uri}"
   }
+  export -f libbash::utils::web::wget
 
   # ### Download a File
   #
@@ -896,7 +933,12 @@ function libbash::__load_module__::utils() {
   # $2     :: URI
   # ${@:2} :: more flags passed to the download command (optional)
   function libbash::utils::web::download() {
-    libbash::utils::parameter_is_not_empty "${1}" || {
+    libbash::utils::parameter_is_not_empty "${1:-}" || {
+      libbash::debug::show_error 'Download output required'
+      return 1
+    }
+
+    libbash::utils::parameter_is_not_empty "${2:-}" || {
       libbash::debug::show_error 'URI required'
       return 1
     }
@@ -917,6 +959,7 @@ function libbash::__load_module__::utils() {
       return 1
     fi
   }
+  export -f libbash::utils::web::download
 }
 
 libbash::__main__ "${@}"

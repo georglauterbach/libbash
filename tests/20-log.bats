@@ -1,5 +1,7 @@
 # shellcheck disable=SC2030,SC2031
 
+# cSpell: ignore FJHAE
+
 bats_require_minimum_version '1.10.0'
 
 load 'bats_support/load'
@@ -29,6 +31,12 @@ function setup() { source libbash log ; }
 @test "module is correctly sourced with other modules" {
   run bash -c 'source libbash "log" "errors" "utils"'
   assert_success
+}
+
+@test "log messages from child shells have a timestamp" {
+  run bash -c "libbash::log::log 'info' 'message'"
+  assert_success
+  assert_output --regexp '^[0-9]{4}-[0-9]{2}-[0-9]{2}T.*message$'
 }
 
 @test "checking log output for trace messages" {
