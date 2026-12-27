@@ -86,9 +86,9 @@ function setup_file() {
   assert_output --partial 'call stack (most recent call first):'
   assert_output --partial 'test_show_call_stack'
 
-  FUNCTION='untouched'
+  function_name='untouched'
   libbash::debug::show_call_stack 2>/dev/null
-  assert_equal "${FUNCTION}" 'untouched'
+  assert_equal "${function_name}" 'untouched'
 
   run libbash::debug::show_error 'message'
   assert_success

@@ -61,30 +61,30 @@ function libbash::__main__() {
     return 0
   fi
 
-  local MODULE MODULE_LOAD_FUNCTION
-  for MODULE in "${@}"; do
-    MODULE_LOAD_FUNCTION=libbash::__load_module__::${MODULE}
+  local module module_load_function
+  for module in "${@}"; do
+    module_load_function=libbash::__load_module__::${module}
 
-    if [[ ${LIBBASH__LOADED_MODULES[*]} =~ ${MODULE} ]]; then
-      libbash::debug::show_error "Module '${MODULE}' loaded more than once"
+    if [[ ${LIBBASH__LOADED_MODULES[*]} =~ ${module} ]]; then
+      libbash::debug::show_error "Module '${module}' loaded more than once"
       libbash::__finish_loading__ --clean
       return 2
     fi
 
-    if [[ $(type -t "${MODULE_LOAD_FUNCTION}") != 'function' ]]; then
-      libbash::debug::show_error "Module '${MODULE}' does not exist"
+    if [[ $(type -t "${module_load_function}") != 'function' ]]; then
+      libbash::debug::show_error "Module '${module}' does not exist"
       libbash::__finish_loading__ --clean
       return 3
     fi
 
-    if ! "${MODULE_LOAD_FUNCTION}"; then
-      libbash::debug::show_error "Module '${MODULE}' failed to load"
+    if ! "${module_load_function}"; then
+      libbash::debug::show_error "Module '${module}' failed to load"
       libbash::__finish_loading__ --clean
       return 4
     fi
 
-    unset "${MODULE_LOAD_FUNCTION}"
-    LIBBASH__LOADED_MODULES+=("${MODULE}")
+    unset "${module_load_function}"
+    LIBBASH__LOADED_MODULES+=("${module}")
   done
 
   [[ ${LIBBASH__LOADED_MODULES[*]} == *log* ]] || function libbash::log::log() { : ; }
@@ -170,14 +170,14 @@ export -f libbash::debug::print_libbash_debug_information
 # deeper than 2, because otherwise the error did not originate
 # in a function but at global scope.
 function libbash::debug::show_call_stack() {
-  local FUNCTION STACK_DEPTH CUTOFF=${1:-1}
-  [[ ${#FUNCNAME[@]} -gt ${CUTOFF} ]] || return 0
+  local function_name stack_depth cutoff=${1:-1}
+  [[ ${#FUNCNAME[@]} -gt ${cutoff} ]] || return 0
 
-  STACK_DEPTH=$(( ${#FUNCNAME[@]} - CUTOFF ))
+  stack_depth=$(( ${#FUNCNAME[@]} - cutoff ))
 
   printf '\ncall stack (most recent call first):\n' >&2
-  for FUNCTION in "${FUNCNAME[@]:${CUTOFF}:${STACK_DEPTH}}"; do
-    printf "  %s\n" "${FUNCTION}" >&2
+  for function_name in "${FUNCNAME[@]:${cutoff}:${stack_depth}}"; do
+    printf "  %s\n" "${function_name}" >&2
   done
 
   printf '\n' >&2
@@ -213,14 +213,14 @@ function libbash::__load_module__::log() {
   #
   # This function is used by `log` to print the messages.
   function libbash::log::__log_generic__() {
-    local LEVEL=${1:?libbash bug: log level message format must be provided to libbash::log::__log_generic__}
-    local COLOR="LIBBASH__LOG__COLOR_${LEVEL^^}"
+    local level=${1:?libbash bug: log level message format must be provided to libbash::log::__log_generic__}
+    local color="LIBBASH__LOG__COLOR_${level^^}"
     shift 1
 
     # shellcheck disable=SC2059
-    printf "%s ${!COLOR}%-5s${LIBBASH__LOG__COLOR_RESET} %s: %s\n" \
+    printf "%s ${!color}%-5s${LIBBASH__LOG__COLOR_RESET} %s: %s\n" \
       "$(date +"${LIBBASH__LOG__DATE_FORMAT_SPECIFIER}" || :)"     \
-      "${LEVEL^^}"                                                 \
+      "${level^^}"                                                 \
       "${SCRIPT:-$(basename "${0}")}"                              \
       "${*}"
   }
@@ -271,25 +271,25 @@ function libbash::__load_module__::log() {
       return 0
     fi
 
-    local MESSAGE_LOG_LEVEL=${1}
+    local message_log_level=${1}
     shift 1
 
     # Scoping of dictionaries beyond `source` / in the global namespace is
     # even more horrendous that normal scoping in Bash - hence, we avoid it
     # and put the dictionary here.
-    declare -A LOG_LEVEL_MAPPING=([off]=0 [error]=1 [warn]=2 [info]=3 [debug]=4 [trace]=5 )
-    if [[ -z ${LOG_LEVEL_MAPPING[${LOG_LEVEL:=info}]:-} ]]; then
-      local OLD_LOG_LEVEL=${LOG_LEVEL}
+    local -A log_level_mapping=([off]=0 [error]=1 [warn]=2 [info]=3 [debug]=4 [trace]=5 )
+    if [[ -z ${log_level_mapping[${LOG_LEVEL:=info}]:-} ]]; then
+      local old_log_level=${LOG_LEVEL}
       export LOG_LEVEL='debug'
-      libbash::log::log 'warn' "Log level '${OLD_LOG_LEVEL}' unknown - resetting to log level '${LOG_LEVEL}'"
+      libbash::log::log 'warn' "Log level '${old_log_level}' unknown - resetting to log level '${LOG_LEVEL}'"
     fi
 
-    [[ ${LOG_LEVEL_MAPPING[${LOG_LEVEL}]} -lt ${LOG_LEVEL_MAPPING[${MESSAGE_LOG_LEVEL}]} ]] && return 0
+    [[ ${log_level_mapping[${LOG_LEVEL}]} -lt ${log_level_mapping[${message_log_level}]} ]] && return 0
 
-    if [[ ${LOG_LEVEL_MAPPING[${MESSAGE_LOG_LEVEL}]} -lt 2 ]]; then
-      libbash::log::__log_generic__ "${MESSAGE_LOG_LEVEL}" "${*}" >&2
+    if [[ ${log_level_mapping[${message_log_level}]} -lt 2 ]]; then
+      libbash::log::__log_generic__ "${message_log_level}" "${*}" >&2
     else
-      libbash::log::__log_generic__ "${MESSAGE_LOG_LEVEL}" "${*}"
+      libbash::log::__log_generic__ "${message_log_level}" "${*}"
     fi
   }
 }
@@ -318,8 +318,8 @@ function libbash::__load_module__::errors() {
   # This function is infallible. Hence, it always returns with
   # return code 0.
   function libbash::errors::__remove_newlines__() {
-    local STRING=${1:-unknown}
-    echo "${STRING//$'\n'/ }"
+    local string=${1:-unknown}
+    echo "${string//$'\n'/ }"
   }
   export -f libbash::errors::__remove_newlines__
 
@@ -352,16 +352,17 @@ function libbash::__load_module__::errors() {
   # StackOverflow
   #   - https://stackoverflow.com/a/20316582
   function libbash::errors::__apply_shell_expansion__() {
-    local DELIMITER="__libbash::errors::__apply_shell_expansion___delimiter__"
-    local STRING_TO_ESCAPE=${1:-unknown}
-    STRING_TO_ESCAPE=$(libbash::errors::__remove_newlines__ "${STRING_TO_ESCAPE}")
+    # The names must not shadow variables that the expanded string uses.
+    local __delimiter="__libbash::errors::__apply_shell_expansion___delimiter__"
+    local __string=${1:-unknown}
+    __string=$(libbash::errors::__remove_newlines__ "${__string}")
     # shellcheck disable=SC2016
-    STRING_TO_ESCAPE=$(sed -E \
+    __string=$(sed -E \
       -e 's/\\/\\\\/g'       \
       -e 's/`/\\`/g'         \
-      -e 's/\$(\(|[0-9@*#?]|\{!?[[:space:]|0-9@*#?])/\\&/g' <<< "${STRING_TO_ESCAPE}")
+      -e 's/\$(\(|[0-9@*#?]|\{!?[[:space:]|0-9@*#?])/\\&/g' <<< "${__string}")
 
-    eval "cat <<${DELIMITER}"$'\n'"${STRING_TO_ESCAPE}"$'\n'"${DELIMITER}"
+    eval "cat <<${__delimiter}"$'\n'"${__string}"$'\n'"${__delimiter}"
   }
   export -f libbash::errors::__apply_shell_expansion__
 
@@ -399,7 +400,7 @@ function libbash::__load_module__::errors() {
   # $4 :: The return code of $2
   function libbash::errors::__log_unexpected_error__() {
     # shellcheck disable=SC2155
-    local MESSAGE="unexpected error occurred:
+    local message="unexpected error occurred:
     script:     ${SCRIPT:-"${0}"}
     function:   ${1:-prompt or outside of function}
     command:
@@ -408,7 +409,7 @@ function libbash::__load_module__::errors() {
     line:       ${3:-unknown}
     exit code:  ${4:-unknown}"
 
-    libbash::debug::show_error "${MESSAGE}"
+    libbash::debug::show_error "${message}"
     return 0
   }
   export -f libbash::errors::__log_unexpected_error__
@@ -426,18 +427,18 @@ function libbash::__load_module__::utils() {
   #
   # $1 :: the return code (optional, default=1)
   function libbash::utils::exit_checked() {
-    local CODE=${1:-1}
-    local METHOD='return'
+    local code=${1:-1}
+    local method='return'
 
     if [[ ${-} != *i* ]] || ${LIBBASH__EXIT_IN_INTERACTIVE_MODE:-false}; then
-      METHOD='exit'
+      method='exit'
     fi
 
-    if [[ ${CODE} =~ ^(0|[1-9][0-9]{0,2})$ ]] && [[ ${CODE} -le 255 ]]; then
-      "${METHOD}" "${CODE}"
+    if [[ ${code} =~ ^(0|[1-9][0-9]{0,2})$ ]] && [[ ${code} -le 255 ]]; then
+      "${method}" "${code}"
     else
-      libbash::debug::show_error "Supplied invalid exit code ('${CODE}') to libbash::utils::exit_checked"
-      "${METHOD}" 1
+      libbash::debug::show_error "Supplied invalid exit code ('${code}') to libbash::utils::exit_checked"
+      "${method}" 1
     fi
   }
   export -f libbash::utils::exit_checked
@@ -458,25 +459,26 @@ function libbash::__load_module__::utils() {
   # Backslashes (`\`) are removed from the delimiter. Hence, a delimiter
   # must not consist of backslashes only.
   function libbash::utils::split_into_array() {
-    local ARRAY_NAME=${1:?array name is required}
-    local STRING_TO_SPLIT=${2:?string to split is required}
-    local DELIMITER=${3:-':'}
-    local UNESCAPED_DELIMITER=${DELIMITER//\\/}
+    # The names must not shadow the array of the caller.
+    local __array_name=${1:?array name is required}
+    local __string=${2:?string to split is required}
+    local __delimiter=${3:-':'}
+    local __unescaped_delimiter=${__delimiter//\\/}
 
-    if [[ -z ${UNESCAPED_DELIMITER} ]]; then
+    if [[ -z ${__unescaped_delimiter} ]]; then
       libbash::debug::show_error 'Delimiter must not consist of backslashes only'
       return 1
     fi
 
-    STRING_TO_SPLIT=${STRING_TO_SPLIT#"${UNESCAPED_DELIMITER}"} # remove prefix
-    STRING_TO_SPLIT=${STRING_TO_SPLIT%"${UNESCAPED_DELIMITER}"} # remove suffix
+    __string=${__string#"${__unescaped_delimiter}"} # remove prefix
+    __string=${__string%"${__unescaped_delimiter}"} # remove suffix
 
-    readarray -t -d '' "${ARRAY_NAME}" < <(
-      while [[ ${STRING_TO_SPLIT} == *"${UNESCAPED_DELIMITER}"* ]]; do
-        printf '%s\0' "${STRING_TO_SPLIT%%"${UNESCAPED_DELIMITER}"*}"
-        STRING_TO_SPLIT=${STRING_TO_SPLIT#*"${UNESCAPED_DELIMITER}"}
+    readarray -t -d '' "${__array_name}" < <(
+      while [[ ${__string} == *"${__unescaped_delimiter}"* ]]; do
+        printf '%s\0' "${__string%%"${__unescaped_delimiter}"*}"
+        __string=${__string#*"${__unescaped_delimiter}"}
       done
-      printf '%s' "${STRING_TO_SPLIT}"
+      printf '%s' "${__string}"
     )
   }
   export -f libbash::utils::split_into_array
@@ -491,8 +493,8 @@ function libbash::__load_module__::utils() {
   # $1 :: line to be checked
   # $2 :: comment symbol, taken literally (optional, default=#)
   function libbash::utils::line_is_comment_or_blank() {
-    local COMMENT_SYMBOL=${2:-#}
-    [[ ${1:-} =~ ^[[:space:]]*($|"${COMMENT_SYMBOL}") ]]
+    local comment_symbol=${2:-#}
+    [[ ${1:-} =~ ^[[:space:]]*($|"${comment_symbol}") ]]
   }
   export -f libbash::utils::line_is_comment_or_blank
 
@@ -564,21 +566,21 @@ function libbash::__load_module__::utils() {
   # $1 :: exit code (optional, default=1)
   # $2 :: message (optional, default='' (no output is printed))
   function libbash::utils::exit_failure() {
-    local CODE=${1:-1}
+    local code=${1:-1}
     shift 1
 
-    if [[ ! ${CODE} =~ ^[0-9]+$ ]]; then
+    if [[ ! ${code} =~ ^[0-9]+$ ]]; then
       libbash::debug::show_error "Called 'libbash::utils::exit_failure' with non-number exit code"
       exit 1
     fi
 
-    if [[ ${CODE} -eq 0 ]] || [[ ${CODE} -gt 127 ]]; then
+    if [[ ${code} -eq 0 ]] || [[ ${code} -gt 127 ]]; then
       libbash::debug::show_error "Called 'libbash::utils::exit_failure' with exit code 0 or >127"
       exit 1
     fi
 
     libbash::utils::parameter_is_not_empty "${1:-}" && libbash::debug::show_error "${1}"
-    exit "${CODE}"
+    exit "${code}"
   }
   export -f libbash::utils::exit_failure
 
@@ -728,25 +730,25 @@ function libbash::__load_module__::utils() {
       return 1
     }
 
-    local ANSWER DEFAULT_STRING
-    local DEFAULT=${2:-no} YES_REGEXP='^(y|yes)$'
-    DEFAULT=${DEFAULT,,}
+    local answer default_string
+    local default=${2:-no} yes_regexp='^(y|yes)$'
+    default=${default,,}
 
-    if [[ ${DEFAULT} =~ ${YES_REGEXP} ]]; then
-      DEFAULT_STRING=' [Y/n]'
+    if [[ ${default} =~ ${yes_regexp} ]]; then
+      default_string=' [Y/n]'
     else
-      DEFAULT_STRING=' [y/N]'
+      default_string=' [y/N]'
     fi
 
-    libbash::utils::ask_question "${1}${DEFAULT_STRING}" ANSWER
+    libbash::utils::ask_question "${1}${default_string}" answer
 
-    if [[ ${DEFAULT} =~ ${YES_REGEXP} ]] && [[ -z ${ANSWER} ]]; then
+    if [[ ${default} =~ ${yes_regexp} ]] && [[ -z ${answer} ]]; then
       return 0
-    elif [[ ${DEFAULT} =~ ^(n|N|no|No)$ ]] && [[ -z ${ANSWER} ]]; then
+    elif [[ ${default} =~ ^(n|N|no|No)$ ]] && [[ -z ${answer} ]]; then
       return 1
     fi
 
-    [[ ${ANSWER,,} =~ ${YES_REGEXP} ]]
+    [[ ${answer,,} =~ ${yes_regexp} ]]
   }
   export -f libbash::utils::ask_yes_no_question
 
@@ -837,8 +839,8 @@ function libbash::__load_module__::utils() {
       return 1
     }
 
-    local VALUE=${!1:-}
-    [[ ${VALUE,,} =~ ^(true|y(es)?)$ ]]
+    local value=${!1:-}
+    [[ ${value,,} =~ ^(true|y(es)?)$ ]]
   }
   export -f libbash::utils::value_is_true
 
